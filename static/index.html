@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Recipe Search</title>
+    <style>
+        body { font-family: Arial; margin: 20px; }
+        input, select, button { padding: 5px; margin: 5px; }
+        .recipe { border: 1px solid black; padding: 10px; margin: 10px 0; }
+        .search { border: 1px solid black; padding: 10px; margin-bottom: 20px; }
+    </style>
+</head>
+<body>
+    <h1>Recipe Search</h1>
+    
+    <div class="search">
+        <input type="text" id="title" placeholder="Recipe title">
+        <input type="text" id="cusine" placeholder="Cuisine">
+        <input type="number" id="rating" placeholder="Rating (e.g. 4.5)" step="0.1" min="0" max="5">
+        <input type="number" id="time" placeholder="Time in minutes (e.g. 30)">
+        <button onclick="search()">Search</button>
+        <button onclick="showAll()">Show All</button>
+    </div>
+    
+    <div id="recipes"></div>
+    
+    <script>
+        // Load all recipes on page start
+        window.onload = function() { loadRecipes(); }
+        
+        // Load recipes from API
+        function loadRecipes() {
+            document.getElementById('recipes').innerHTML = 'Loading...';
+            fetch('/api/recipes?page=0&limit=50')
+                .then(response => {
+                    console.log('Response status:', response.status);
+                    console.log('Response headers:', response.headers.get('content-type'));
+                    if (!response.ok) {
+                        return response.text().then(text => {
+                            throw new Error('HTTP ' + response.status + ': ' + text);
+                        });
+                    }
+                    return response.text().then(text => {
+                        console.log('Raw response:', text.substring(0, 200));
+                        try {
+                            return JSON.parse(text);
+                        } catch (e) {
+                            throw new Error('Invalid JSON: ' + text.substring(0, 200));
+                        }
+                    });
+                })
+                .then(data => {
+                    console.log('API Response:', data);
+                    if (data.data) {
+                        showRecipes(data.data);
+                    } else {
+                        document.getElementById('recipes').innerHTML = 'No recipes found in response. Data: ' + JSON.stringify(data);
+                    }
+                })
+                .catch(error => {
+                    console.error('API Error:', error);
+                    document.getElementById('recipes').innerHTML = 'Error: ' + error.message;
+                });
+        }
+        
+        // Search recipes
+        function search() {
+            const title = document.getElementById('title').value.trim();
+            const cusine = document.getElementById('cusine').value.trim();
+            const rating = document.getElementById('rating').value;
+            const time = document.getElementById('time').value;
+            
+            let url = '/api/recipes/search?';
+            if (title) url += 'title=' + encodeURIComponent(title) + '&';
+            if (cusine) url += 'cusine=' + encodeURIComponent(cusine) + '&';
+            if (rating && rating !== '') url += 'rating=' + rating + '&';
+            if (time && time !== '') url += 'total_time=' + time + '&';
+            
+            // If no search criteria, show error
+            if (!title && !cusine && !rating && !time) {
+                document.getElementById('recipes').innerHTML = 'Please enter at least one search criteria';
+                return;
+            }
+            
+            console.log('Search URL:', url);
+            
+            fetch(url)
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error('HTTP ' + response.status + ': ' + response.statusText);
+                    }
+                    return response.json();
+                })
+                .then(data => {
+                    console.log('Search Response:', data);
+                    if (data.status === 400) {
+                        document.getElementById('recipes').innerHTML = data.msg;
+                    } else if (data.error) {
+                        document.getElementById('recipes').innerHTML = 'Error: ' + data.error;
+                    } else if (data.data && data.data.length > 0) {
+                        showRecipes(data.data);
+                    } else {
+                        document.getElementById('recipes').innerHTML = 'No recipes found matching your exact search criteria';
+                    }
+                })
+                .catch(error => {
+                    console.error('Search Error:', error);
+                    document.getElementById('recipes').innerHTML = 'Error: ' + error.message;
+                });
+        }
+        
+        // Show all recipes
+        function showAll() {
+            document.getElementById('title').value = '';
+            document.getElementById('cusine').value = '';
+            document.getElementById('rating').value = '';
+            document.getElementById('time').value = '';
+            loadRecipes();
+        }
+        
+        // Display recipes
+        function showRecipes(recipes) {
+            let html = '';
+            recipes.forEach(recipe => {
+                html += `
+                    <div class="recipe">
+                        <h3>${recipe.title}</h3>
+                        <p><strong>Cuisine:</strong> ${recipe.cusine}</p>
+                        <p><strong>Rating:</strong> ${recipe.rating}</p>
+                        <p><strong>Time:</strong> ${recipe.total_time} minutes</p>
+                        <p><strong>Serves:</strong> ${recipe.serves}</p>
+                        <p>${recipe.description}</p>
+                    </div>
+                `;
+            });
+            document.getElementById('recipes').innerHTML = html;
+        }
+    </script>
+</body>
+</html>
